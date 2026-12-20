@@ -1789,18 +1789,20 @@ class PaletteModel {
 
         protoBlock.scale = saveScale;
 
+        // The label goes in through a function so that a $ in an action or box name,
+        // as in "pay $$", is not read as a replacement pattern.
         if (protoBlock.disabled) {
             artwork = artwork
                 .replace(/fill_color/g, DISABLEDFILLCOLOR)
                 .replace(/stroke_color/g, DISABLEDSTROKECOLOR)
                 .replace(/block_text_color/g, platformColor.blockText)
-                .replace("block_label", safeSVG(label));
+                .replace("block_label", () => safeSVG(label));
         } else {
             artwork = artwork
                 .replace(/fill_color/g, PALETTEFILLCOLORS[protoBlock.palette.name])
                 .replace(/stroke_color/g, PALETTESTROKECOLORS[protoBlock.palette.name])
                 .replace(/block_text_color/g, platformColor.blockText)
-                .replace("block_label", safeSVG(label));
+                .replace("block_label", () => safeSVG(label));
         }
 
         for (let i = 0; i <= protoBlock.args; i++) {

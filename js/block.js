@@ -1311,13 +1311,13 @@ class Block {
                     .replace(/fill_color/g, DISABLEDFILLCOLOR)
                     .replace(/stroke_color/g, DISABLEDSTROKECOLOR)
                     .replace(/block_text_color/g, platformColor.blockText)
-                    .replace("block_label", safeSVG(block_label));
+                    .replace("block_label", () => safeSVG(block_label));
             } else {
                 artwork = that.artwork
                     .replace(/fill_color/g, PALETTEHIGHLIGHTCOLORS[that.protoblock.palette.name])
                     .replace(/stroke_color/g, HIGHLIGHTSTROKECOLORS[that.protoblock.palette.name])
                     .replace(/block_text_color/g, platformColor.blockText)
-                    .replace("block_label", safeSVG(block_label));
+                    .replace("block_label", () => safeSVG(block_label));
             }
 
             for (let i = 1; i < that.protoblock.staticLabels.length; i++) {
@@ -1353,7 +1353,7 @@ class Block {
                     .replace(/fill_color/g, DISABLEDFILLCOLOR)
                     .replace(/stroke_color/g, DISABLEDSTROKECOLOR)
                     .replace(/block_text_color/g, platformColor.blockText)
-                    .replace("block_label", safeSVG(block_label));
+                    .replace("block_label", () => safeSVG(block_label));
             } else {
                 artwork = that.artwork
                     .replace(
@@ -1362,7 +1362,7 @@ class Block {
                     )
                     .replace(/stroke_color/g, HIGHLIGHTSTROKECOLORS[that.protoblock.palette.name])
                     .replace(/block_text_color/g, platformColor.blockText)
-                    .replace("block_label", safeSVG(block_label));
+                    .replace("block_label", () => safeSVG(block_label));
             }
 
             for (let i = 1; i < that.protoblock.staticLabels.length; i++) {
@@ -1395,13 +1395,13 @@ class Block {
                     .replace(/fill_color/g, DISABLEDFILLCOLOR)
                     .replace(/stroke_color/g, DISABLEDSTROKECOLOR)
                     .replace(/block_text_color/g, platformColor.blockText)
-                    .replace("block_label", safeSVG(block_label));
+                    .replace("block_label", () => safeSVG(block_label));
             } else {
                 artwork = that.artwork
                     .replace(/fill_color/g, platformColor.disconnected)
                     .replace(/stroke_color/g, HIGHLIGHTSTROKECOLORS[that.protoblock.palette.name])
                     .replace(/block_text_color/g, platformColor.blockText)
-                    .replace("block_label", safeSVG(block_label));
+                    .replace("block_label", () => safeSVG(block_label));
             }
 
             for (let i = 1; i < that.protoblock.staticLabels.length; i++) {
@@ -1459,19 +1459,21 @@ class Block {
                 this.blocks._updateViewportGrid(this.blockIndex);
             }
         }
+        // The label goes in through a function so that a $ in an action or box name,
+        // as in "pay $$", is not read as a replacement pattern.
         let artwork;
         if (this.protoblock.disabled) {
             artwork = this.artwork
                 .replace(/fill_color/g, DISABLEDFILLCOLOR)
                 .replace(/stroke_color/g, DISABLEDSTROKECOLOR)
                 .replace(/block_text_color/g, platformColor.blockText)
-                .replace("block_label", safeSVG(block_label));
+                .replace("block_label", () => safeSVG(block_label));
         } else {
             artwork = this.artwork
                 .replace(/fill_color/g, PALETTEFILLCOLORS[this.protoblock.palette.name])
                 .replace(/stroke_color/g, PALETTESTROKECOLORS[this.protoblock.palette.name])
                 .replace(/block_text_color/g, platformColor.blockText)
-                .replace("block_label", safeSVG(block_label));
+                .replace("block_label", () => safeSVG(block_label));
         }
 
         for (let i = 1; i < this.protoblock.staticLabels.length; i++) {
@@ -1964,7 +1966,7 @@ class Block {
                 .replace(/fill_color/g, PALETTEFILLCOLORS[that.protoblock.palette.name])
                 .replace(/stroke_color/g, PALETTESTROKECOLORS[that.protoblock.palette.name])
                 .replace(/block_text_color/g, platformColor.blockText)
-                .replace("block_label", safeSVG(that.collapseText.text));
+                .replace("block_label", () => safeSVG(that.collapseText.text));
 
             __processExpandButton(that);
         };
