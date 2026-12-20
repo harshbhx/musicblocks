@@ -682,6 +682,58 @@ describe("Block Foundation", () => {
             });
         });
 
+        describe("named block labels", () => {
+            it.each(["pay $$", "$& more", "a $` b", "c $' d"])(
+                "draws a block named %s with its name as written",
+                name => {
+                    const globalNames = [
+                        "Image",
+                        "PALETTEFILLCOLORS",
+                        "PALETTESTROKECOLORS",
+                        "safeSVG"
+                    ];
+                    const savedGlobals = Object.fromEntries(
+                        globalNames.map(key => [key, global[key]])
+                    );
+                    const originalBase64Encode = global.window.base64Encode;
+                    const originalBlockTextColor = global.platformColor.blockText;
+                    // The image never loads, so only the artwork text is built.
+                    global.Image = class {};
+                    global.PALETTEFILLCOLORS = { test: "fill" };
+                    global.PALETTESTROKECOLORS = { test: "stroke" };
+                    global.safeSVG = text => text;
+                    global.platformColor.blockText = "#000000";
+                    global.window.base64Encode = text => text;
+                    mockBlocks.blockArt = {};
+                    const block = new Block(
+                        {
+                            ...mockProtoBlock,
+                            name: "nameddo",
+                            image: null,
+                            args: 0,
+                            staticLabels: [],
+                            dockTypes: [],
+                            palette: { name: "test" },
+                            generator: () => ["<text>block_label</text>", [], 100, 40, 40]
+                        },
+                        mockBlocks,
+                        name
+                    );
+                    block.blockIndex = 0;
+
+                    try {
+                        block.generateArtwork(true);
+
+                        expect(mockBlocks.blockArt[0]).toBe(`<text>${name}</text>`);
+                    } finally {
+                        Object.assign(global, savedGlobals);
+                        global.window.base64Encode = originalBase64Encode;
+                        global.platformColor.blockText = originalBlockTextColor;
+                    }
+                }
+            );
+        });
+
         describe("load cleanup for collapsible blocks", () => {
             it("runs the load cleanup when a collapsible block finishes loading", () => {
                 const originalProtoBlock = global.ProtoBlock;

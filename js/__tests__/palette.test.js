@@ -796,6 +796,38 @@ describe("Palettes Class", () => {
             global.getTextWidth = originalGetTextWidth;
         });
 
+        test.each(["pay $$", "$& more", "a $` b", "c $' d"])(
+            "draws an action named %s with its name as written",
+            name => {
+                global.window = { btoa: jest.fn(str => str) };
+                const protoBlock = {
+                    name: "nameddo",
+                    palette: { name: "test" },
+                    staticLabels: [""],
+                    args: 0,
+                    generator: jest.fn(),
+                    scale: 1,
+                    image: false,
+                    disabled: false
+                };
+                mockActivity.blocks.protoBlockDict = { nameddo: protoBlock };
+                palettes.add("test");
+                const palette = palettes.dict.test;
+                const block = {
+                    name: "nameddo",
+                    defaults: [name],
+                    staticLabels: [""],
+                    image: false,
+                    scale: 1,
+                    hidden: false
+                };
+
+                const info = palette.model.makeBlockInfo(0, block, "nameddo", "nameddo");
+
+                expect(info.artwork).toBe(`test_fill test_stroke ${name}`);
+            }
+        );
+
         test("clears label for image blocks", () => {
             global.window = { btoa: jest.fn(str => str) };
             const protoBlock = {
