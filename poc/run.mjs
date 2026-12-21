@@ -90,18 +90,15 @@ async function open(project) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     page.on("pageerror", e => console.log("  page error:", e.message));
     await page.goto(URL);
-    await page.waitForFunction(
-        () => {
-            const shown = document.getElementById("loading-image-container");
-            return (
-                window.ActivityContext &&
-                ActivityContext.getActivity()?.blocks &&
-                (!shown || shown.offsetParent === null)
-            );
-        },
-        null,
-        { timeout: 90000 }
-    );
+    await page.locator("#loading-image-container").waitFor({ state: "hidden", timeout: 90000 });
+    await page.locator("#hideContents").waitFor({ state: "visible", timeout: 90000 });
+    await page.waitForFunction(() => {
+        try {
+            return Boolean(ActivityContext.getActivity().blocks.blockList);
+        } catch {
+            return false; // still starting
+        }
+    });
     await page.locator("#myOpenFile").setInputFiles({
         name: "poc.tb",
         mimeType: "application/json",
@@ -342,6 +339,7 @@ for (const [name, project] of Object.entries(fixtures)) {
 
 const cost = [];
 for (const n of [32, 64, 128, 256]) {
+    if (!results.some(r => r.checks.sound)) break; // nothing worked, so nothing to measure
     const page = await open(long(n));
     const truth = await page.evaluate(readBlocks);
     const on = await play(page, "on");
