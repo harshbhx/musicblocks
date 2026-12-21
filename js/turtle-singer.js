@@ -2890,6 +2890,7 @@ class Singer {
                 tur.singer.noteGroupTiming.audioStart === null
                     ? 0
                     : Math.max(tur.singer.noteGroupTiming.audioStart - Tone.now(), 0);
+            const groupFuture = future;
             // For the outermost note (when nesting), calculate the time for the next note
             if (duration > 0) {
                 tur.singer.previousTurtleTime = tur.singer.turtleTime;
@@ -2957,6 +2958,11 @@ class Singer {
 
                 // Stop playing notes if the stop button is pressed.
                 if (activity.logo.stopTurtle) return;
+
+                // One id per performance of this note block, shared by what it stages
+                // for the score and what it sends to the synth.
+                const scoreLink = tur.singer.justCounting.length === 0 ? activity.scoreLink : null;
+                const scoreId = scoreLink ? scoreLink.begin(turtle, blk) : null;
 
                 if (tur.singer.inNoteBlock.length === tur.singer.whichNoteToCount) {
                     const [notesPlayed, notesPlayedErr] = rationalSum(tur.singer.notesPlayed, [
@@ -3311,7 +3317,7 @@ class Singer {
                                         tur.singer.keySignature
                                     );
                                 }
-                                if (exporting || tur.singer.recordingNotation) {
+                                if (exporting || tur.singer.recordingNotation || scoreLink) {
                                     activity.logo.updateNotation(
                                         chordNotes,
                                         d,
@@ -3673,6 +3679,20 @@ class Singer {
                             tur.singer.lastPitchPlayed = tur.singer.lastNotePlayed;
                         }
                     }
+                }
+
+                if (scoreLink && duration > 0 && !tur.singer.suppressOutput) {
+                    const group = tur.singer.noteGroupTiming;
+                    scoreLink.sound(scoreId, {
+                        notes: notes.slice(),
+                        drums: drums.slice(),
+                        // Where the music says the note starts, not when it was sent.
+                        start:
+                            group && group.audioStart !== null
+                                ? group.audioStart + future - groupFuture
+                                : null,
+                        seconds: beatValue
+                    });
                 }
 
                 if (!tur.singer.suppressOutput) {

@@ -1,0 +1,41 @@
+name: PoC score link
+on:
+    push:
+        branches: [poc-score-link]
+permissions:
+    contents: read
+jobs:
+    check:
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 20
+            - run: npm install --no-save --ignore-scripts --no-package-lock playwright@1.56.1 http-server@14.1.1
+            - run: npx playwright install --with-deps --only-shell chromium
+            - name: Check the link in the real app
+              run: |
+                  npx http-server -a 127.0.0.1 -p 3000 -c-1 -s . &
+                  curl -s --retry 20 --retry-connrefused --retry-delay 1 -o /dev/null http://127.0.0.1:3000/
+                  node poc/run.mjs
+            - if: always()
+              run: cat poc/out/table.md >> "$GITHUB_STEP_SUMMARY"
+            - if: always()
+              uses: actions/upload-artifact@v4
+              with:
+                  name: poc-out
+                  path: poc/out
+    unit:
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 20
+            - run: npm ci --ignore-scripts
+            - name: Existing tests for the files the hook touches
+              run: npx jest js/__tests__/abc js/__tests__/notation js/__tests__/turtle-singer js/__tests__/logo js/__tests__/lilypond js/__tests__/mxml js/__tests__/SaveInterface
+            - run: npx eslint js/abc.js js/notation.js js/logoconstants.js js/turtle-singer.js

@@ -257,7 +257,8 @@ class Notation {
             insideChord,
             !continues && tur.singer.staccato.length > 0 && last(tur.singer.staccato) > 0,
             isNotatedDrum ? notatedDrums : null,
-            instrumentName
+            instrumentName,
+            this.activity.scoreLink?.current[turtle] ?? null
         ]);
 
         // If an identifiable drum is specified, add the drum.

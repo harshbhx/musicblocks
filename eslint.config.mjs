@@ -61,6 +61,7 @@ export default [
                 NOTATIONROUNDDOWN: "readonly",
                 NOTATIONINSIDECHORD: "readonly",
                 NOTATIONSTACCATO: "readonly",
+                NOTATIONSCOREID: "readonly",
                 base64Encode: "readonly",
                 StatusMatrix: "readonly",
                 Tone: "readonly",

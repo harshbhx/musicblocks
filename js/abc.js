@@ -14,7 +14,7 @@
 
    frequencyToPitch, NOTATIONNOTE, NOTATIONTUPLETVALUE, NOTATIONDURATION,
    NOTATIONROUNDDOWN, NOTATIONINSIDECHORD, NOTATIONDOTCOUNT,
-   NOTATIONSTACCATO, plainUnwritableTuplets
+   NOTATIONSTACCATO, NOTATIONSCOREID, plainUnwritableTuplets
 */
 
 /* exported saveAbcOutput, ABCHEADER */
@@ -477,6 +477,19 @@ class AbcExporter {
     }
 
     /**
+     * Marks where a staged note is written, between private-use characters that
+     * ScoreLink takes out again. Written next to the pitch, so the checks on how
+     * the text so far ends still see what they expect.
+     *
+     * @param {Array} staged
+     */
+    __pushScoreMark(staged) {
+        if (this.logo.scoreMarks && staged[NOTATIONSCOREID] !== null) {
+            this.parts.push("\uE000" + staged[NOTATIONSCOREID] + "\uE001");
+        }
+    }
+
+    /**
      * The marks written before a note. A rest isn't played, so it has none.
      *
      * @param {Array} pitches - the note's pitches, ["R"] for a rest.
@@ -733,6 +746,7 @@ class AbcExporter {
                     tupletNotes[NOTATIONNOTE].length > 0 ? tupletNotes[NOTATIONNOTE] : ["R"];
 
                 this.parts.push(this.__decorations(pitches, tupletNotes[NOTATIONSTACCATO]));
+                this.__pushScoreMark(tupletNotes);
 
                 if (pitches.length > 1) {
                     this.parts.push("[");
@@ -846,6 +860,7 @@ class AbcExporter {
             if (obj[NOTATIONINSIDECHORD] <= 0) {
                 this.__beginNote();
                 this.parts.push(this.__decorations(notes, obj[NOTATIONSTACCATO]));
+                this.__pushScoreMark(obj);
 
                 if (notes.length > 1) {
                     this.parts.push("[");
