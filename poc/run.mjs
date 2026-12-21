@@ -10,6 +10,9 @@
 //   export   the live score is the same text as Music Blocks' own ABC export
 //   playback the notes sent to Tone.js are the same with the link on and off, and
 //            the gaps between them differ by less than 50 ms
+//   ahead    a silent run beforehand performs the same blocks in the same order for each
+//            mouse, and its score shows every pitch as written in its block, so the
+//            whole score can be drawn first and followed while playing
 //   redraw   the timing limit still holds when the score is redrawn on every note
 //
 // "Heard" is taken from Tone.js itself (what it was told to play, and when), not
@@ -204,7 +207,7 @@ const played = notes =>
             );
         });
 
-// Pairs what Tone.js was given with the events, nearest in time first.
+// Pairs what Tone.js was given with the events: the same mouse and pitch, in order.
 function pair(run, truth) {
     if (run.performed.some(p => p.sound && !Number.isFinite(p.sound.start))) {
         throw new Error("a performed note has no start time");
@@ -215,16 +218,13 @@ function pair(run, truth) {
             ...(truth ? truth[p.blk].midi : played(p.sound.notes)).map(midi => ({ turtle: p.turtle, midi, at: p.sound.start })),
             ...p.sound.drums.map(() => ({ turtle: p.turtle, midi: "drum", at: p.sound.start }))
         ]);
+    left.sort((a, b) => a.at - b.at);
     const late = [];
     const unmatched = [];
-    for (const h of perNote(run.heard)) {
-        let best = -1;
-        left.forEach((e, i) => {
-            if (e.turtle !== h.turtle || e.midi !== h.midi) return;
-            if (best < 0 || Math.abs(e.at - h.at) < Math.abs(left[best].at - h.at)) best = i;
-        });
-        if (best < 0) unmatched.push(h);
-        else late.push(h.at - left.splice(best, 1)[0].at);
+    for (const h of perNote(run.heard).sort((a, b) => a.at - b.at)) {
+        const i = left.findIndex(e => e.turtle === h.turtle && e.midi === h.midi);
+        if (i < 0) unmatched.push(h);
+        else late.push(h.at - left.splice(i, 1)[0].at);
     }
     return { late, unmatched, left };
 }
@@ -323,21 +323,35 @@ for (const [name, project] of [...Object.entries(fixtures), ...bundled]) {
         }
         check("score", problems.length === 0, problems.join("; "));
 
-        // Music Blocks' own export: a separate silent run with the link off.
-        const exported = await page.evaluate(async () => {
+        // Music Blocks' own export, which is a separate silent run. The link only
+        // watches it: the text comes from the app's code, without marks.
+        const { exported, drawnAhead, ahead, aheadMs } = await page.evaluate(async () => {
             const activity = ActivityContext.getActivity();
-            activity.scoreLink = null;
+            activity.scoreLink = new ScoreLink(activity);
+            const from = performance.now();
             const save = activity.save;
             const original = save.afterSaveAbc;
             const text = new Promise((ok, no) => {
-                save.afterSaveAbc = () => ok(saveAbcOutput(activity));
+                save.afterSaveAbc = () =>
+                    ok({
+                        own: saveAbcOutput(activity),
+                        elements: activity.scoreLink
+                            .draw(document.getElementById("poc-score"))
+                            .elements.map(e => ({ ids: e.ids, rest: e.rest, steps: e.steps }))
+                    });
                 setTimeout(() => no(new Error("the export did not finish")), 30000);
             });
             activity.logo.runningAbc = true;
             save.prepareFreshNotation(activity);
             activity.logo.runLogoCommands();
             try {
-                return await text;
+                const { own, elements } = await text;
+                return {
+                    exported: own,
+                    drawnAhead: elements,
+                    aheadMs: Math.round(performance.now() - from),
+                    ahead: activity.scoreLink.performed
+                };
             } finally {
                 save.afterSaveAbc = original;
             }
@@ -349,6 +363,31 @@ for (const [name, project] of [...Object.entries(fixtures), ...bundled]) {
             JSON.stringify({ exported, live: drawn.abc })
         );
 
+        const order = performed => {
+            const mice = {};
+            for (const p of performed) (mice[p.turtle] ??= []).push(p.blk);
+            return JSON.stringify(mice);
+        };
+        const wrongAhead = truth
+            ? ahead.filter(p => {
+                  const want = truth[p.blk].steps.join();
+                  return (
+                      want !== "" &&
+                      !drawnAhead.some(
+                          e =>
+                              e.ids.includes(p.id) &&
+                              [...e.steps].sort((a, b) => a - b).join() === want
+                      )
+                  );
+              })
+            : [];
+        check(
+            "ahead",
+            order(ahead) === order(on.performed) && wrongAhead.length === 0,
+            `${order(ahead)} then ${order(on.performed)}`.slice(0, 600) +
+                ` drawn wrong: ${JSON.stringify(wrongAhead)}`
+        );
+        result.aheadMs = aheadMs;
         const key = run => perNote(run.heard).map(h => `${h.turtle}:${h.midi}`).sort().join(" ");
         const gaps = run => {
             const all = perNote(run.heard).sort(
@@ -384,6 +423,8 @@ for (const n of [64, 256, 1024]) {
     if (!results.some(r => r.checks.sound)) break; // nothing worked, so nothing to measure
     const page = await open(long(n));
     const truth = await page.evaluate(readBlocks);
+    // The first run after loading also loads the instruments, so it is kept apart.
+    const first = pair(await play(page, "on"), truth).late;
     const on = await play(page, "on");
     const redraw = await play(page, "redraw");
     const sorted = [...redraw.drawMs].sort((a, b) => a - b);
@@ -391,6 +432,11 @@ for (const n of [64, 256, 1024]) {
         notes: n,
         lastDraws: redraw.drawMs.slice(-5).map(Math.round),
         median: Math.round(sorted[Math.floor(sorted.length / 2)]),
+        firstRun: `${Math.round(share(first) * 100)}%, worst ${ms(worst(first))}`,
+        tenths: Array.from({ length: 10 }, (_, i) => {
+            const all = pair(on, truth).late;
+            return Math.round(1000 * worst(all.slice((i * n) / 10, ((i + 1) * n) / 10)));
+        }),
         inTime: share(pair(on, truth).late),
         inTimeRedraw: share(pair(redraw, truth).late),
         worst: ms(worst(pair(on, truth).late)),
@@ -403,20 +449,20 @@ for (const n of [64, 256, 1024]) {
 await browser.close();
 writeFileSync("poc/out/results.json", JSON.stringify({ results, cost }, null, 2));
 
-const names = ["block", "sound", "timing", "score", "export", "playback", "redraw"];
+const names = ["block", "sound", "timing", "score", "export", "ahead", "playback", "redraw"];
 const table = [
-    `| case | mice | notes heard | ${names.join(" | ")} | worst start | worst, redrawing |`,
-    `|${"---|".repeat(names.length + 5)}`,
+    `| case | mice | notes heard | ${names.join(" | ")} | worst start | worst, redrawing | silent run |`,
+    `|${"---|".repeat(names.length + 6)}`,
     ...results.map(
         r =>
-            `| ${r.name} | ${r.mice ?? "-"} | ${r.heardNotes ?? "-"} | ${names.map(n => (n in r.checks ? (r.checks[n] ? "yes" : "NO") : "-")).join(" | ")} | ${ms(r.worst ?? NaN)} | ${ms(r.redrawWorst ?? NaN)} |`
+            `| ${r.name} | ${r.mice ?? "-"} | ${r.heardNotes ?? "-"} | ${names.map(n => (n in r.checks ? (r.checks[n] ? "yes" : "NO") : "-")).join(" | ")} | ${ms(r.worst ?? NaN)} | ${ms(r.redrawWorst ?? NaN)} | ${r.aheadMs ?? "-"} ms |`
     ),
     "",
-    "| notes in score | median redraw (ms) | last redraws (ms) | in time | in time, redrawing | worst | worst, redrawing |",
-    "|---|---|---|---|---|---|---|",
+    "| notes in score | median redraw (ms) | last redraws (ms) | first run, in time | later run, in time | redrawing, in time | later run, worst | redrawing, worst |",
+    "|---|---|---|---|---|---|---|---|",
     ...cost.map(
         c =>
-            `| ${c.notes} | ${c.median} | ${c.lastDraws.join(" ")} | ${Math.round(c.inTime * 100)}% | ${Math.round(c.inTimeRedraw * 100)}% | ${c.worst} | ${c.worstRedraw} |`
+            `| ${c.notes} | ${c.median} | ${c.lastDraws.join(" ")} | ${c.firstRun} | ${Math.round(c.inTime * 100)}% | ${Math.round(c.inTimeRedraw * 100)}% | ${c.worst} | ${c.worstRedraw} |`
     )
 ].join("\n");
 writeFileSync("poc/out/table.md", table + "\n");

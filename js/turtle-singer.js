@@ -3687,9 +3687,12 @@ class Singer {
                 }
 
                 if (scoreLink && duration > 0 && !tur.singer.suppressOutput) {
+                    // Set Drum plays the note's pitches as one drum hit.
+                    const asDrum = tur.singer.drumStyle.length > 0 && !hasSetTimbreInSetDrum;
+                    const hit = asDrum && notes.length > 0 ? [last(tur.singer.drumStyle)] : [];
                     scoreLink.sound(scoreId, {
-                        notes: notes.slice(),
-                        drums: drums.slice(),
+                        notes: asDrum ? [] : notes.slice(),
+                        drums: [...hit, ...drums],
                         start: scoreStart,
                         seconds: beatValue
                     });
