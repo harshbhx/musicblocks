@@ -105,7 +105,8 @@ describe("logoconstants", () => {
             "NOTATIONTUPLETVALUE",
             "NOTATIONROUNDDOWN",
             "NOTATIONINSIDECHORD",
-            "NOTATIONSTACCATO"
+            "NOTATIONSTACCATO",
+            "NOTATIONSCOREID"
         ];
         expect(Object.keys(constants).sort()).toEqual(expectedKeys.sort());
     });

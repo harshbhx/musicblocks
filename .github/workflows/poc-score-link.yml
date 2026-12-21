@@ -13,7 +13,7 @@ jobs:
             - uses: actions/setup-node@v4
               with:
                   node-version: 20
-            - run: npm install --no-save --ignore-scripts --no-package-lock playwright@1.56.1 http-server@14.1.1
+            - run: npm install --no-save --ignore-scripts --no-package-lock playwright@1.66.1 http-server@14.1.1
             - run: npx playwright install --with-deps --only-shell chromium
             - name: Check the link in the real app
               run: |
@@ -37,5 +37,5 @@ jobs:
                   node-version: 20
             - run: npm ci --ignore-scripts
             - name: Existing tests for the files the hook touches
-              run: npx jest js/__tests__/abc js/__tests__/notation js/__tests__/turtle-singer js/__tests__/logo js/__tests__/lilypond js/__tests__/mxml js/__tests__/SaveInterface
+              run: npx jest --coverage=false js/__tests__/abc js/__tests__/notation js/__tests__/turtle-singer js/__tests__/logo js/__tests__/lilypond js/__tests__/mxml js/__tests__/SaveInterface
             - run: npx eslint js/abc.js js/notation.js js/logoconstants.js js/turtle-singer.js
