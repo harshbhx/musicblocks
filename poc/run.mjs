@@ -15,9 +15,9 @@
 // "Heard" is taken from Tone.js itself (what it was told to play, and when), not
 // from the code under test. No sound is recorded, so audio latency is not measured.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
-import { fixtures, long } from "./fixtures.mjs";
+import { examples, fixtures, long } from "./fixtures.mjs";
 
 const LIMIT = 0.05;
 const URL = "http://127.0.0.1:3000";
@@ -70,18 +70,24 @@ const readBlocks = () => {
     blockList.forEach((block, blk) => {
         if (block.name !== "newnote" || block.trash) return;
         const steps = [];
+        const midi = [];
         for (let b = block.connections[2]; b !== null && b !== undefined; ) {
             const inner = blockList[b];
             if (inner.name === "pitch") {
-                const letter = letters[blockList[inner.connections[1]].value];
-                steps.push(letter + 7 * (Number(blockList[inner.connections[2]].value) - 4));
+                const name = blockList[inner.connections[1]].value;
+                const step =
+                    letters[name[0]] + 7 * (Number(blockList[inner.connections[2]].value) - 4);
+                steps.push(step);
+                midi.push(
+                    60 +
+                        12 * Math.floor(step / 7) +
+                        semitones[((step % 7) + 7) % 7] +
+                        (name.endsWith("♯") ? 1 : 0)
+                );
             }
             b = inner.connections[inner.connections.length - 1];
         }
-        truth[blk] = {
-            steps: steps.sort((a, b) => a - b),
-            midi: steps.map(s => 60 + 12 * Math.floor(s / 7) + semitones[((s % 7) + 7) % 7])
-        };
+        truth[blk] = { steps: steps.sort((a, b) => a - b), midi };
     });
     return truth;
 };
@@ -104,7 +110,7 @@ async function open(project) {
         mimeType: "application/json",
         buffer: Buffer.from(JSON.stringify(project.blocks))
     });
-    const notes = project.blocks.filter(b => b[1] === "newnote").length;
+    const notes = project.blocks.filter(b => [].concat(b[1])[0] === "newnote").length;
     await page.waitForFunction(
         n =>
             ActivityContext.getActivity().blocks.blockList.filter(
@@ -160,7 +166,7 @@ async function play(page, mode) {
         throw new Error("The audio clock is not running, so timing would mean nothing");
     }
     await page.waitForFunction(() => !ActivityContext.getActivity().turtles.running(), null, {
-        timeout: 120000,
+        timeout: 240000,
         polling: 200
     });
     await page.waitForTimeout(1800);
@@ -182,12 +188,31 @@ const perNote = heard =>
             : h.midi.map(midi => ({ turtle: h.turtle, midi, at: h.at }))
     );
 
+// Note names the engine reported, as MIDI numbers. Used for the example projects,
+// whose pitches can't be read off the blocks (scale degrees, transpositions).
+const played = notes =>
+    notes
+        .filter(n => n !== "R" && n !== "rest")
+        .map(n => {
+            if (typeof n === "number") return Math.round(69 + 12 * Math.log2(n / 440));
+            const [, letter, signs, octave] = n.match(/^([A-G])([^\d-]*)(-?\d+)$/);
+            const shift = { "♯": 1, "#": 1, "♭": -1, b: -1, "𝄪": 2, x: 2, "𝄫": -2 };
+            return (
+                12 * (Number(octave) + 1) +
+                { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[letter] +
+                [...signs].reduce((sum, s) => sum + (shift[s] ?? 0), 0)
+            );
+        });
+
 // Pairs what Tone.js was given with the events, nearest in time first.
 function pair(run, truth) {
+    if (run.performed.some(p => p.sound && !Number.isFinite(p.sound.start))) {
+        throw new Error("a performed note has no start time");
+    }
     const left = run.performed
         .filter(p => p.sound)
         .flatMap(p => [
-            ...truth[p.blk].midi.map(midi => ({ turtle: p.turtle, midi, at: p.sound.start })),
+            ...(truth ? truth[p.blk].midi : played(p.sound.notes)).map(midi => ({ turtle: p.turtle, midi, at: p.sound.start })),
             ...p.sound.drums.map(() => ({ turtle: p.turtle, midi: "drum", at: p.sound.start }))
         ]);
     const late = [];
@@ -209,7 +234,18 @@ const worst = late => Math.max(0, ...late.map(Math.abs));
 const ms = s => `${Math.round(s * 1000)} ms`;
 
 const results = [];
-for (const [name, project] of Object.entries(fixtures)) {
+const bundled = examples.map(file => {
+    const html = readFileSync(`examples/${file}`, "utf8");
+    const code = html.match(/class="code"[^>]*>([\s\S]*?)<\/div>/)[1].trim();
+    const text = code
+        .replace(/&quot;/g, '"')
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&amp;/g, "&");
+    return [file.replace(".html", ""), { blocks: JSON.parse(text), bundled: true }];
+});
+
+for (const [name, project] of [...Object.entries(fixtures), ...bundled]) {
     const result = { name, checks: {}, notes: [] };
     results.push(result);
     const check = (what, ok, detail = "") => {
@@ -219,18 +255,19 @@ for (const [name, project] of Object.entries(fixtures)) {
     let page;
     try {
         page = await open(project);
-        const truth = await page.evaluate(readBlocks);
+        const truth = project.bundled ? null : await page.evaluate(readBlocks);
         const off = await play(page, "off");
         const on = await play(page, "on");
 
         const { late, unmatched, left } = pair(on, truth);
-        const wrongBlock = on.performed.filter(
-            p =>
-                p.sound &&
-                truth[p.blk].midi.length > 0 &&
-                p.sound.notes.length !== truth[p.blk].midi.length
-        );
-        check("block", wrongBlock.length === 0, JSON.stringify(wrongBlock));
+        if (truth) {
+            const wrongBlock = on.performed.filter(
+                p =>
+                    p.sound &&
+                    [...played(p.sound.notes)].sort().join() !== [...truth[p.blk].midi].sort().join()
+            );
+            check("block", wrongBlock.length === 0, JSON.stringify(wrongBlock));
+        }
         check(
             "sound",
             late.length > 0 && unmatched.length === 0 && left.length === 0,
@@ -238,6 +275,8 @@ for (const [name, project] of Object.entries(fixtures)) {
         );
         check("timing", share(late) >= 0.95, `${late.map(ms).join(", ")}`);
         result.worst = worst(late);
+        result.heardNotes = late.length;
+        result.mice = new Set(on.heard.map(h => h.turtle)).size;
 
         const drawn = await page.evaluate(() => {
             const activity = ActivityContext.getActivity();
@@ -264,11 +303,14 @@ for (const [name, project] of Object.entries(fixtures)) {
         for (const p of on.performed) {
             if (!p.sound) continue;
             const mine = drawn.elements.filter(e => e.ids.includes(p.id) && e.nodes > 0);
-            const want = truth[p.blk].steps.join();
-            if (want === "") {
+            const silent = played(p.sound.notes).length === 0;
+            const want = truth ? truth[p.blk].steps.join() : null;
+            if (silent) {
                 if (p.sound.drums.length > 0 && !mine.some(e => !e.rest)) {
                     problems.push(`note ${p.id}: a drum hit is drawn as a rest`);
                 }
+            } else if (!truth) {
+                if (!mine.some(e => !e.rest)) problems.push(`note ${p.id}: not drawn`);
             } else if (!mine.some(e => [...e.steps].sort((a, b) => a - b).join() === want)) {
                 problems.push(`note ${p.id}: wants ${want}, drawn ${JSON.stringify(mine)}`);
             }
@@ -338,7 +380,7 @@ for (const [name, project] of Object.entries(fixtures)) {
 }
 
 const cost = [];
-for (const n of [32, 64, 128, 256]) {
+for (const n of [64, 256, 1024]) {
     if (!results.some(r => r.checks.sound)) break; // nothing worked, so nothing to measure
     const page = await open(long(n));
     const truth = await page.evaluate(readBlocks);
@@ -363,11 +405,11 @@ writeFileSync("poc/out/results.json", JSON.stringify({ results, cost }, null, 2)
 
 const names = ["block", "sound", "timing", "score", "export", "playback", "redraw"];
 const table = [
-    `| case | ${names.join(" | ")} | worst start | worst, redrawing |`,
-    `|${"---|".repeat(names.length + 3)}`,
+    `| case | mice | notes heard | ${names.join(" | ")} | worst start | worst, redrawing |`,
+    `|${"---|".repeat(names.length + 5)}`,
     ...results.map(
         r =>
-            `| ${r.name} | ${names.map(n => (n in r.checks ? (r.checks[n] ? "yes" : "NO") : "-")).join(" | ")} | ${ms(r.worst ?? NaN)} | ${ms(r.redrawWorst ?? NaN)} |`
+            `| ${r.name} | ${r.mice ?? "-"} | ${r.heardNotes ?? "-"} | ${names.map(n => (n in r.checks ? (r.checks[n] ? "yes" : "NO") : "-")).join(" | ")} | ${ms(r.worst ?? NaN)} | ${ms(r.redrawWorst ?? NaN)} |`
     ),
     "",
     "| notes in score | median redraw (ms) | last redraws (ms) | in time | in time, redrawing | worst | worst, redrawing |",

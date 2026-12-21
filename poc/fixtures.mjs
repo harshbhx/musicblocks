@@ -1,4 +1,5 @@
-// Small projects in Music Blocks' own file format, one musical case each.
+// Small projects in Music Blocks' own file format, one musical case each, and a
+// few of the example projects that come with Music Blocks.
 
 class Project {
     constructor() {
@@ -140,6 +141,7 @@ export const fixtures = {
         note(Q, "E4"),
         note(Q, "F4")
     ),
+    "written E sharp": new Project().start(note(Q, "E♯4"), note(Q, "F4")),
     "chords": new Project().start(note(Q, "C4", "E4", "G4"), note(Q, "D4", "F4"))
 };
 
@@ -150,3 +152,10 @@ export const long = n => {
     const line = Array.from({ length: n / 2 }, (_, i) => note([1, 16], names[i % 7]));
     return p.start(...line).start(...line);
 };
+
+export const examples = [
+    "Hot-Cross-Buns.html",
+    "Frere-Jacques.html",
+    "12-bar-blues.html",
+    "Bach-tonal-inversion-contrapunctus-XI-a.html"
+];

@@ -2917,6 +2917,11 @@ class Singer {
                     }
                 }
             }
+            // Where the music says this note starts, not when it is sent to the synth.
+            const scoreStart =
+                tur.singer.noteGroupTiming.audioStart === null
+                    ? null
+                    : tur.singer.noteGroupTiming.audioStart + future - groupFuture;
             // Clear the delayed-notes list once the outermost note in this group has
             // finished, regardless of its own duration. The first note of a Tie pair
             // has duration 0 (its time is deferred to the second tied note), but any
@@ -3682,15 +3687,10 @@ class Singer {
                 }
 
                 if (scoreLink && duration > 0 && !tur.singer.suppressOutput) {
-                    const group = tur.singer.noteGroupTiming;
                     scoreLink.sound(scoreId, {
                         notes: notes.slice(),
                         drums: drums.slice(),
-                        // Where the music says the note starts, not when it was sent.
-                        start:
-                            group && group.audioStart !== null
-                                ? group.audioStart + future - groupFuture
-                                : null,
+                        start: scoreStart,
                         seconds: beatValue
                     });
                 }
